@@ -10,6 +10,7 @@ All embedding operations in the application should use these functions
 to ensure consistent behavior and proper handling of large content.
 """
 
+import os
 from typing import List, Optional
 
 import numpy as np
@@ -110,11 +111,46 @@ async def generate_embeddings(texts: List[str]) -> List[List[float]]:
         f"total={sum(text_sizes)} chars)"
     )
 
+    # Many OpenAI-compatible providers enforce a max input batch size.
+    # SiliconFlow, for example, rejects requests where input batch size > 64.
+    # Default to 64 and allow override via env var.
+    max_batch_size_raw = os.environ.get("OPEN_NOTEBOOK_EMBEDDING_MAX_BATCH_SIZE", "64")
     try:
-        # Single API call for all texts
-        embeddings = await embedding_model.aembed(texts)
-        logger.debug(f"Generated {len(embeddings)} embeddings")
-        return embeddings
+        max_batch_size = int(max_batch_size_raw)
+    except ValueError:
+        logger.warning(
+            f"Invalid OPEN_NOTEBOOK_EMBEDDING_MAX_BATCH_SIZE={max_batch_size_raw!r}; using 64"
+        )
+        max_batch_size = 64
+
+    if max_batch_size <= 0:
+        logger.warning(
+            f"OPEN_NOTEBOOK_EMBEDDING_MAX_BATCH_SIZE was {max_batch_size}; using 64"
+        )
+        max_batch_size = 64
+
+    try:
+        # Fast path: within provider's batch limit
+        if len(texts) <= max_batch_size:
+            embeddings = await embedding_model.aembed(texts)
+            logger.debug(f"Generated {len(embeddings)} embeddings")
+            return embeddings
+
+        # Slow path: split into batches, preserve order
+        logger.debug(
+            f"Embedding batch size {len(texts)} exceeds max {max_batch_size}; splitting into batches"
+        )
+        all_embeddings: List[List[float]] = []
+        total = len(texts)
+        for start in range(0, total, max_batch_size):
+            end = min(start + max_batch_size, total)
+            batch = texts[start:end]
+            logger.debug(f"Embedding batch {start}:{end} ({len(batch)} items)")
+            batch_embeddings = await embedding_model.aembed(batch)
+            all_embeddings.extend(batch_embeddings)
+
+        logger.debug(f"Generated {len(all_embeddings)} embeddings (batched)")
+        return all_embeddings
     except Exception as e:
         logger.error(
             f"Failed to generate embeddings: {e} "
