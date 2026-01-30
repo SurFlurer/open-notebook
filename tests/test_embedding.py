@@ -144,6 +144,53 @@ class TestGenerateEmbeddings:
             assert result[1] == [0.4, 0.5, 0.6]
             mock_model.aembed.assert_called_once_with(["text1", "text2"])
 
+    @pytest.mark.asyncio
+    async def test_rate_limiter_enforces_max_concurrent_requests(self, monkeypatch):
+        """If OPEN_NOTEBOOK_EMBEDDING_MAX_CONCURRENT_REQUESTS=1, only one upstream call runs at a time."""
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock, patch
+
+        # Enable limiter
+        monkeypatch.setenv("OPEN_NOTEBOOK_EMBEDDING_MAX_CONCURRENT_REQUESTS", "1")
+        monkeypatch.delenv("OPEN_NOTEBOOK_EMBEDDING_REQUESTS_PER_MINUTE", raising=False)
+
+        active = 0
+        max_active = 0
+        lock = asyncio.Lock()
+
+        async def slow_aembed(_texts):
+            nonlocal active, max_active
+            async with lock:
+                active += 1
+                max_active = max(max_active, active)
+            await asyncio.sleep(0.03)
+            async with lock:
+                active -= 1
+            # Return one embedding per input
+            return [[0.0, 0.0, 0.0] for _ in _texts]
+
+        mock_model = MagicMock()
+        mock_model.aembed = AsyncMock(side_effect=slow_aembed)
+
+        # Important: reload module to reset cached limiter between tests
+        import importlib
+        import open_notebook.utils.embedding as embedding_mod
+
+        importlib.reload(embedding_mod)
+
+        with patch(
+            "open_notebook.utils.embedding.model_manager.get_embedding_model",
+            new_callable=AsyncMock,
+            return_value=mock_model,
+        ):
+            await asyncio.gather(
+                embedding_mod.generate_embeddings(["a"]),
+                embedding_mod.generate_embeddings(["b"]),
+                embedding_mod.generate_embeddings(["c"]),
+            )
+
+        assert max_active == 1
+
 
 # ============================================================================
 # TEST SUITE 3: Generate Single Embedding (requires mocking)

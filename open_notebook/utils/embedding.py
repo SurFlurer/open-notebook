@@ -18,7 +18,24 @@ from loguru import logger
 
 from open_notebook.ai.models import model_manager
 
+from .rate_limiter import build_limiter_from_env
+
 from .chunking import CHUNK_SIZE, ContentType, chunk_text
+
+
+# Global (process-local) limiter for embedding requests. This is created lazily
+# from env vars so it's easy to tune per deployment.
+_EMBEDDING_LIMITER = None
+
+
+def _get_embedding_limiter():
+    global _EMBEDDING_LIMITER
+    if _EMBEDDING_LIMITER is None:
+        _EMBEDDING_LIMITER = build_limiter_from_env(
+            rpm_env="OPEN_NOTEBOOK_EMBEDDING_REQUESTS_PER_MINUTE",
+            concurrency_env="OPEN_NOTEBOOK_EMBEDDING_MAX_CONCURRENT_REQUESTS",
+        )
+    return _EMBEDDING_LIMITER
 
 
 async def mean_pool_embeddings(embeddings: List[List[float]]) -> List[float]:
@@ -129,10 +146,16 @@ async def generate_embeddings(texts: List[str]) -> List[List[float]]:
         )
         max_batch_size = 64
 
+    limiter = _get_embedding_limiter()
+
     try:
         # Fast path: within provider's batch limit
         if len(texts) <= max_batch_size:
-            embeddings = await embedding_model.aembed(texts)
+            if limiter is None:
+                embeddings = await embedding_model.aembed(texts)
+            else:
+                async with limiter.limit():
+                    embeddings = await embedding_model.aembed(texts)
             logger.debug(f"Generated {len(embeddings)} embeddings")
             return embeddings
 
@@ -146,7 +169,11 @@ async def generate_embeddings(texts: List[str]) -> List[List[float]]:
             end = min(start + max_batch_size, total)
             batch = texts[start:end]
             logger.debug(f"Embedding batch {start}:{end} ({len(batch)} items)")
-            batch_embeddings = await embedding_model.aembed(batch)
+            if limiter is None:
+                batch_embeddings = await embedding_model.aembed(batch)
+            else:
+                async with limiter.limit():
+                    batch_embeddings = await embedding_model.aembed(batch)
             all_embeddings.extend(batch_embeddings)
 
         logger.debug(f"Generated {len(all_embeddings)} embeddings (batched)")
