@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
       const hostname = hostHeader.split(':')[0]
 
       // Construct the API URL with port 5055
-      const apiUrl = `${proto}://${hostname}:5055`
+      const apiUrl = `${proto}://${hostname}:3000`
 
       console.log(`[runtime-config] Auto-detected API URL: ${apiUrl} (proto=${proto}, host=${hostHeader})`)
 
