@@ -103,6 +103,18 @@ class AsyncRateLimiter:
             self.release()
 
 
+async def run_limited(limiter: Optional[AsyncRateLimiter], coro_factory):
+    """Run an async callable under the limiter.
+
+    coro_factory should be a 0-arg callable returning an awaitable.
+    """
+
+    if limiter is None:
+        return await coro_factory()
+    async with limiter.limit():
+        return await coro_factory()
+
+
 def _parse_positive_int(value: Optional[str]) -> Optional[int]:
     if value is None:
         return None
