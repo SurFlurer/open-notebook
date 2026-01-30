@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, memo } from 'react'
 import { SourceListResponse } from '@/lib/types/api'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -107,7 +107,7 @@ function getSourceType(source: SourceListResponse): 'link' | 'upload' | 'text' {
   return 'text'
 }
 
-export function SourceCard({
+function SourceCardImpl({
   source,
   onClick,
   onDelete,
@@ -122,13 +122,17 @@ export function SourceCard({
   const { t } = useTranslation()
   const statusConfigMap = getStatusConfig(t)
   
-  // Only fetch status for sources that might have async processing
+  // Only fetch status for sources that might have async processing.
+  // IMPORTANT: this component is rendered in lists; avoid enabling status queries for
+  // completed sources because it scales linearly with the number of sources.
   const sourceWithStatus = source as SourceListResponse & { command_id?: string; status?: string }
 
   // Track processing state to continue polling until we detect completion
   const [wasProcessing, setWasProcessing] = useState(false)
 
-  const shouldFetchStatus = !!sourceWithStatus.command_id ||
+  // Only enable status fetching when the item is actually processing (or just finished and we still need
+  // one more poll to catch completion).
+  const shouldFetchStatus =
     sourceWithStatus.status === 'new' ||
     sourceWithStatus.status === 'queued' ||
     sourceWithStatus.status === 'running' ||
@@ -392,3 +396,32 @@ export function SourceCard({
     </Card>
   )
 }
+
+export const SourceCard = memo(
+  SourceCardImpl,
+  (prev, next) => {
+    // Fast path: same object references.
+    if (prev === next) return true
+
+    // If the source identity or key fields change, re-render.
+    // Note: we don't deep-compare arrays like topics; we only check length to avoid O(n^2) work.
+    const p = prev.source
+    const n = next.source
+    if (
+      p.id !== n.id ||
+      p.title !== n.title ||
+      p.updated !== n.updated ||
+      p.insights_count !== n.insights_count ||
+      (p.topics?.length ?? 0) !== (n.topics?.length ?? 0)
+    ) {
+      return false
+    }
+
+    // Context toggle changes should re-render.
+    if (prev.contextMode !== next.contextMode) return false
+
+    // Handler identity changes are usually irrelevant for rendering.
+    // If caller swaps handlers often, avoid cascading re-renders.
+    return true
+  }
+)
