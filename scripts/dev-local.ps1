@@ -140,26 +140,26 @@ function Get-WorkerCommand {
   )
 }
 
-function Wait-ForWorkerHealth {
-  param(
-    [int]$Port,
-    [int]$TimeoutSeconds = 20
-  )
+# function Wait-ForWorkerHealth {
+#   param(
+#     [int]$Port,
+#     [int]$TimeoutSeconds = 20
+#   )
 
-  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-  while ((Get-Date) -lt $deadline) {
-    try {
-      $resp = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2
-      if ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 500) {
-        return $true
-      }
-    } catch {
-      Start-Sleep -Milliseconds 500
-    }
-  }
+#   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+#   while ((Get-Date) -lt $deadline) {
+#     try {
+#       $resp = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2
+#       if ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 500) {
+#         return $true
+#       }
+#     } catch {
+#       Start-Sleep -Milliseconds 500
+#     }
+#   }
 
-  return $false
-}
+#   return $false
+# }
 
 # 4) Start background worker (required for async source processing)
 Write-Info "Starting surreal-commands worker (health: http://127.0.0.1:$env:SURREAL_COMMANDS_API_PORT/health)"
@@ -168,9 +168,9 @@ $workerExe = $workerCmd[0]
 $workerArgs = $workerCmd[1..($workerCmd.Length - 1)]
 
 $workerProc = Start-Process -FilePath $workerExe -ArgumentList $workerArgs -PassThru # -WindowStyle Hidden
-if (-not (Wait-ForWorkerHealth -Port ([int]$env:SURREAL_COMMANDS_API_PORT))) {
-  Write-Info "WARNING: Worker health check did not become ready in time. Async source processing may not complete."
-}
+# if (-not (Wait-ForWorkerHealth -Port ([int]$env:SURREAL_COMMANDS_API_PORT))) {
+#   Write-Info "WARNING: Worker health check did not become ready in time. Async source processing may not complete."
+# }
 
 Write-Info "Starting API on http://127.0.0.1:$ApiPort (Ctrl+C stops API; SurrealDB will keep running)"
 try {
