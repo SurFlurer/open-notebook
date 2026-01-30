@@ -47,6 +47,9 @@ make database
 make start-all
 ```
 
+> **No-Docker (Windows) note:** if you're running SurrealDB locally (no Docker), use `scripts/dev-local.ps1`.
+> It starts **SurrealDB + API + Worker** together, which is required for the async `create_source` flow.
+
 ### What This Does
 
 1. Starts SurrealDB in Docker (port 8000)

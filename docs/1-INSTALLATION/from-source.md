@@ -7,7 +7,7 @@ Clone the repository and run locally. **For developers and contributors.**
 - **Python 3.11+** - [Download](https://www.python.org/)
 - **Node.js 18+** - [Download](https://nodejs.org/)
 - **Git** - [Download](https://git-scm.com/)
-- **Docker** (for SurrealDB) - [Download](https://docker.com/)
+- **SurrealDB** (database) - either Docker **or** a local SurrealDB binary
 - **uv** (Python package manager) - `curl -LsSf https://astral.sh/uv/install.sh | sh`
 - API key from OpenAI or similar (or use Ollama for free)
 
@@ -51,6 +51,20 @@ uv sync
 > **Note**: Installing `uv` inside your Conda environment ensures that commands like `make start-all` and `make api` continue to work seamlessly.
 
 ### 3. Start SurrealDB
+
+Open Notebook requires a running SurrealDB instance. You can start it with Docker **or** run it locally.
+
+#### Option A: No Docker (Recommended for "no-docker" local dev)
+
+**Windows:** use the helper script (it downloads SurrealDB into `./data/surreal/` automatically):
+
+```powershell
+./scripts/dev-local.ps1
+```
+
+This script also starts the API for you, so you can skip step 5 when using it.
+
+#### Option B: Docker (If you already have it)
 
 ```bash
 # Terminal 1

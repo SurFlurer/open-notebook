@@ -122,7 +122,7 @@ Choose your installation method:
 → **[From Source Installation Guide](docs/1-INSTALLATION/from-source.md)**
 - Clone and run locally
 - 10-15 minutes setup time
-- Requires: Python 3.11+, Node.js 18+, Docker, uv
+- Requires: Python 3.11+, Node.js 18+, uv
 
 **Quick Start:**
 
@@ -133,6 +133,20 @@ make start-all
 ```
 
 Access: http://localhost:3000 (dev) or http://localhost:8502 (production)
+
+---
+
+### 🧩 **Local Run (No Docker)**
+
+If you want to run locally **without Docker**, you can run SurrealDB as a local process and start the API normally.
+
+- **Windows**: `scripts/dev-local.ps1` (downloads SurrealDB into `./data/surreal/` automatically)
+
+powershell -ExecutionPolicy Bypass -File .\scripts\dev-local.ps1 -ApiPort 5055 -SurrealPort 8000
+
+- **Frontend (dev)**: `cd frontend && npm install && npm run dev`
+
+Note: you'll still need at least one AI provider key (or configure Ollama) in `.env`.
 
 ---
 
