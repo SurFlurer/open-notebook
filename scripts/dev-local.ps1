@@ -177,18 +177,60 @@ try {
   # Prefer uv if installed; fall back to python -m uvicorn
   $uv = Get-Command uv -ErrorAction SilentlyContinue
   if ($null -ne $uv) {
-    & uv run run_api.py
+    Write-Info "Launching API in a new PowerShell window (uv run run_api.py)"
+
+    # Run in a new terminal window so this script doesn't block the current one.
+    # Inherit environment variables from this session (SURREAL_*, API_*, etc.).
+    $apiProc = Start-Process -FilePath "powershell.exe" -ArgumentList @(
+      "-NoExit",
+      "-Command",
+      "Set-Location -LiteralPath '$repoRoot'; uv run run_api.py"
+    ) -PassThru
+
+    Write-Info "API process started (pid: $($apiProc.Id))"
   } else {
     Write-Info "uv not found on PATH; falling back to python -m uvicorn"
-    python -m uvicorn api.main:app --host 127.0.0.1 --port $ApiPort --reload
+
+    Write-Info "Launching API in a new PowerShell window (python -m uvicorn ...)"
+    $apiProc = Start-Process -FilePath "powershell.exe" -ArgumentList @(
+      "-NoExit",
+      "-Command",
+      "Set-Location -LiteralPath '$repoRoot'; python -m uvicorn api.main:app --host 127.0.0.1 --port $ApiPort --reload"
+    ) -PassThru
+    Write-Info "API process started (pid: $($apiProc.Id))"
   }
 } finally {
   Write-Info "API stopped. SurrealDB process id: $($surrealProc.Id)"
   if ($null -ne $workerProc) {
     Write-Info "Worker process id: $($workerProc.Id)"
   }
+  if ($null -ne $apiProc) {
+    Write-Info "API process id: $($apiProc.Id)"
+  }
+
+  # 5) Start frontend (Next.js) in a new terminal window
+  # This keeps the current terminal free and makes it easy to see frontend logs.
+  $frontendDir = Join-Path $repoRoot "frontend"
+  if (Test-Path $frontendDir) {
+    Write-Info "Launching frontend in a new PowerShell window (cd frontend; npm run dev)"
+    $frontendProc = Start-Process -FilePath "powershell.exe" -ArgumentList @(
+      "-NoExit",
+      "-Command",
+      "Set-Location -LiteralPath '$frontendDir'; npm run dev"
+    ) -PassThru
+    Write-Info "Frontend process started (pid: $($frontendProc.Id))"
+  } else {
+    Write-Info "Frontend folder not found at: $frontendDir (skipping)"
+  }
+
   Write-Info "If you want to stop SurrealDB too, run: Stop-Process -Id $($surrealProc.Id)"
   if ($null -ne $workerProc) {
     Write-Info "If you want to stop the worker too, run: Stop-Process -Id $($workerProc.Id)"
+  }
+  if ($null -ne $apiProc) {
+    Write-Info "If you want to stop the API too, run: Stop-Process -Id $($apiProc.Id)"
+  }
+  if ($null -ne $frontendProc) {
+    Write-Info "If you want to stop the frontend too, run: Stop-Process -Id $($frontendProc.Id)"
   }
 }
